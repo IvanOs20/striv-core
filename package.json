@@ -6,7 +6,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "test:models": "node test/testModels.js",
-    "seed:superadmin": "node src/crearSuperAdmin.js"
+    "seed:superadmin": "node src/crearSuperAdmin.js",
+    "seed:render": "node src/crearSuperAdminRender.js"
   },
   "keywords": [],
   "author": "",

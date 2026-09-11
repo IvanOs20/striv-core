@@ -300,11 +300,32 @@ const AuthController = {
    */
   async perfil(req, res) {
     try {
-      const usuarioId = req.admin ? req.admin.id : req.superAdmin?.id;
+      const usuarioId = req.usuario?.id || req.admin?.id || req.superAdmin?.id;
       const usuario = await Usuario.findByPk(usuarioId, {
         attributes: ['id', 'gimnasio_id', 'nombre', 'email', 'rol', 'cuenta_activa', 'creado_en'],
         include: [{ model: Gimnasio, as: 'gimnasio' }],
       });
+
+      if (!usuario) {
+        return res.status(404).json({
+          ok: false,
+          error: 'Usuario no encontrado.',
+        });
+      }
+
+      // Validación SaaS para usuarios asociados a un gimnasio (admin y recepcion)
+      if (usuario.rol !== 'superadmin') {
+        const hoy = new Date().toISOString().split('T')[0];
+        const gimnasio = usuario.gimnasio;
+
+        if (!gimnasio || gimnasio.estado_saas !== 'activo' || (gimnasio.fecha_corte && gimnasio.fecha_corte < hoy)) {
+          return res.status(403).json({
+            ok: false,
+            error: 'El acceso a este gimnasio se encuentra suspendido.',
+            bloqueado_por_saas: true,
+          });
+        }
+      }
 
       return res.status(200).json({
         ok: true,

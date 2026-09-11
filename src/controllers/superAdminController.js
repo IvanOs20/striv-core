@@ -319,12 +319,24 @@ const SuperAdminController = {
   async cambiarEstadoGimnasio(req, res) {
     try {
       const { id } = req.params;
-      const { estado_saas } = req.body;
+      const rawEstado = req.body.estado_saas ?? req.body.estado ?? req.body.nuevo_estado ?? req.body.activo;
 
-      if (!estado_saas || !['activo', 'suspendido'].includes(estado_saas)) {
+      if (rawEstado === undefined || rawEstado === null) {
         return res.status(400).json({
           ok: false,
-          error: "El campo estado_saas es obligatorio y debe ser 'activo' o 'suspendido'.",
+          error: "Debe especificar el estado del gimnasio ('activo' o 'suspendido').",
+        });
+      }
+
+      let estadoNormalizado;
+      if (rawEstado === false || ['inactivo', 'desactivado', 'suspendido'].includes(String(rawEstado).toLowerCase().trim())) {
+        estadoNormalizado = 'suspendido';
+      } else if (rawEstado === true || ['activo', 'activado'].includes(String(rawEstado).toLowerCase().trim())) {
+        estadoNormalizado = 'activo';
+      } else {
+        return res.status(400).json({
+          ok: false,
+          error: "Valor de estado no válido. Debe ser 'activo' o 'suspendido'.",
         });
       }
 
@@ -337,12 +349,12 @@ const SuperAdminController = {
         });
       }
 
-      gimnasio.estado_saas = estado_saas;
+      gimnasio.estado_saas = estadoNormalizado;
       await gimnasio.save();
 
       return res.status(200).json({
         ok: true,
-        mensaje: `Estado del gimnasio ${gimnasio.nombre} actualizado a '${estado_saas}'.`,
+        mensaje: `Estado del gimnasio ${gimnasio.nombre} actualizado a '${estadoNormalizado}'.`,
         data: gimnasio,
       });
     } catch (error) {

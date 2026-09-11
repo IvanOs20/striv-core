@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const { Usuario } = require('../models');
+const { Usuario, Gimnasio } = require('../models');
 
 /**
  * Middleware para autenticar administradores mediante Token JWT Bearer.
@@ -34,8 +34,10 @@ async function authAdmin(req, res, next) {
       });
     }
 
-    // Validar usuario en base de datos
-    const usuario = await Usuario.findByPk(decoded.id);
+    // Validar usuario en base de datos junto con su gimnasio
+    const usuario = await Usuario.findByPk(decoded.id, {
+      include: [{ model: Gimnasio, as: 'gimnasio' }],
+    });
 
     if (!usuario) {
       return res.status(401).json({
@@ -56,6 +58,20 @@ async function authAdmin(req, res, next) {
         ok: false,
         error: 'Permisos insuficientes: Requiere rol de Administrador del gimnasio.',
       });
+    }
+
+    // Defensa en profundidad: Validar estado activo del gimnasio para rol admin
+    if (usuario.gimnasio_id) {
+      const hoy = new Date().toISOString().split('T')[0];
+      const gimnasio = usuario.gimnasio;
+
+      if (!gimnasio || gimnasio.estado_saas !== 'activo' || (gimnasio.fecha_corte && gimnasio.fecha_corte < hoy)) {
+        return res.status(403).json({
+          ok: false,
+          error: 'El servicio SaaS para este gimnasio se encuentra suspendido.',
+          bloqueado_por_saas: true,
+        });
+      }
     }
 
     // Inyección de variables en el request para aislamiento multi-tenant
