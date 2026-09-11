@@ -13,14 +13,10 @@ async function iniciarServidor() {
     await sequelize.authenticate();
     console.log('✅ Conexión a PostgreSQL establecida con éxito.');
 
-    // Sincronización controlada: solo en desarrollo
-    if (process.env.NODE_ENV !== 'production') {
-      console.log('🔄 Sincronizando modelos con la base de datos (Entorno de Desarrollo)...');
-      await sequelize.sync({ alter: true });
-      console.log('✅ Tablas sincronizadas correctamente.');
-    } else {
-      console.log('🚀 Modo Producción activo: Omisión de sincronización automática de esquema DDL.');
-    }
+    // Sincronización automática de modelos definidos en src/models/
+    console.log('📦 Sincronizando modelos con la base de datos...');
+    await sequelize.sync();
+    console.log('✅ Esquema y tablas sincronizados correctamente.');
 
     const servidor = app.listen(PORT, () => {
       console.log(`🚀 Servidor ejecutándose en el puerto ${PORT}`);
