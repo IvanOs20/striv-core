@@ -3,9 +3,9 @@ require('dotenv').config();
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
-const EMAIL_REMITENTE = process.env.EMAIL_FROM || 'STRYV <onboarding@resend.dev>';
+const EMAIL_REMITENTE = process.env.EMAIL_FROM || 'STRYV <[EMAIL_ADDRESS]>';
 const CORREO_SOPORTE = 'striv.system@gmail.com';
-const URL_FRONTEND = process.env.FRONTEND_URL || 'http://localhost:5173';
+const URL_FRONTEND = process.env.FRONTEND_URL || 'https://striv.site';
 
 /**
  * Plantilla Base con diseño corporativo STRYV
@@ -95,7 +95,7 @@ const generarPlantillaBase = ({ titulo, contenido, textoBoton, urlBoton, notaPie
  */
 const enviarCorreoActivacion = async ({ to, nombre, token }) => {
   const urlActivacion = `${URL_FRONTEND}/activar-cuenta?token=${token}`;
-  
+
   const html = generarPlantillaBase({
     titulo: '¡Te damos la bienvenida a STRYV!',
     contenido: `
@@ -121,7 +121,7 @@ const enviarCorreoActivacion = async ({ to, nombre, token }) => {
  */
 const enviarCorreoRecuperacion = async ({ to, nombre, token }) => {
   const urlRecuperacion = `${URL_FRONTEND}/restablecer-password?token=${token}`;
-  
+
   const html = generarPlantillaBase({
     titulo: 'Restablecimiento de Contraseña',
     contenido: `
