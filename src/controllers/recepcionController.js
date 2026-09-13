@@ -179,12 +179,42 @@ const RecepcionController = {
       // 2. Sanitizar teléfono (solo dígitos)
       const telefonoLimpio = telefono ? String(telefono).replace(/\D/g, '') : null;
 
-      // 3. Generar token QR único
+      // 3. Blindaje anti-duplicados: Validar si el teléfono ya existe en este gimnasio
+      if (telefonoLimpio && telefonoLimpio.length > 0) {
+        const socioExistente = await Socio.findOne({
+          where: {
+            gimnasio_id: gimnasioId,
+            telefono: telefonoLimpio,
+          },
+          transaction: t,
+        });
+
+        if (socioExistente) {
+          await t.rollback();
+          return res.status(409).json({
+            ok: false,
+            codigo: 'SOCIO_YA_EXISTE',
+            error: 'Este número de teléfono ya está registrado en este gimnasio.',
+            data: {
+              socio_existente: {
+                id: socioExistente.id,
+                nombre: socioExistente.nombre,
+                telefono: socioExistente.telefono,
+                fecha_vencimiento: socioExistente.fecha_vencimiento,
+                estado: socioExistente.estado,
+                token_qr: socioExistente.token_qr,
+              },
+            },
+          });
+        }
+      }
+
+      // 4. Generar token QR único
       const tokenQr = crypto.randomBytes(16).toString('hex');
       const hoy = new Date().toISOString().split('T')[0];
       const fechaVencimiento = sumarDias(hoy, plan.dias_duracion);
 
-      // 4. Crear socio
+      // 5. Crear socio
       const nuevoSocio = await Socio.create(
         {
           gimnasio_id: gimnasioId,
@@ -197,11 +227,13 @@ const RecepcionController = {
         { transaction: t }
       );
 
-      // 5. Registrar venta abierta
+      // 6. Registrar venta abierta vinculando socio_id y usuario_id
       const montoVenta = monto_personalizado !== undefined ? parseFloat(monto_personalizado) : parseFloat(plan.precio);
       const nuevaVenta = await Venta.create(
         {
           gimnasio_id: gimnasioId,
+          socio_id: nuevoSocio.id,
+          usuario_id: req.usuario_id || req.usuario?.id || null,
           corte_id: null,
           tipo: 'membresia',
           concepto: `Inscripción y Membresía: ${plan.nombre} - ${nuevoSocio.nombre}`,
@@ -254,6 +286,14 @@ const RecepcionController = {
         return res.status(400).json({ ok: false, error: 'plan_id es obligatorio para renovar.' });
       }
 
+      if (metodo_pago && !['efectivo', 'transferencia'].includes(metodo_pago)) {
+        await t.rollback();
+        return res.status(400).json({
+          ok: false,
+          error: 'Método de pago no válido. Debe ser efectivo o transferencia.',
+        });
+      }
+
       const [socio, plan] = await Promise.all([
         Socio.findOne({
           where: { id, gimnasio_id: gimnasioId },
@@ -267,7 +307,7 @@ const RecepcionController = {
 
       if (!socio) {
         await t.rollback();
-        return res.status(404).json({ ok: false, error: 'Socio no encontrado.' });
+        return res.status(404).json({ ok: false, error: 'Socio no encontrado en este gimnasio.' });
       }
 
       if (!plan) {
@@ -276,8 +316,13 @@ const RecepcionController = {
       }
 
       const hoy = new Date().toISOString().split('T')[0];
+      const fechaAnterior = socio.fecha_vencimiento;
+
+      // Lógica de Recálculo de Fechas:
+      // Caso A: Si socio vencido o sin vigencia (< hoy) -> arranca hoy + días del plan
+      // Caso B: Si socio renueva anticipadamente (>= hoy) -> suma a su fecha de vencimiento previa
       const fechaBase =
-        socio.fecha_vencimiento && socio.fecha_vencimiento > hoy
+        socio.fecha_vencimiento && socio.fecha_vencimiento >= hoy
           ? socio.fecha_vencimiento
           : hoy;
 
@@ -291,6 +336,8 @@ const RecepcionController = {
       const venta = await Venta.create(
         {
           gimnasio_id: gimnasioId,
+          socio_id: socio.id,
+          usuario_id: req.usuario_id || req.usuario?.id || null,
           corte_id: null,
           tipo: 'membresia',
           concepto: `Renovación Membresía: ${plan.nombre} - ${socio.nombre}`,
@@ -302,15 +349,23 @@ const RecepcionController = {
 
       await t.commit();
 
+      const clientUrl = process.env.CLIENT_URL || process.env.FRONTEND_URL || 'http://localhost:5173';
+
       return res.status(200).json({
         ok: true,
-        mensaje: `Membresía renovada hasta el ${nuevaFechaVencimiento}.`,
+        mensaje: `Membresía renovada con éxito. Vigencia extendida hasta el ${nuevaFechaVencimiento}.`,
         data: {
           socio: {
             id: socio.id,
             nombre: socio.nombre,
+            telefono: socio.telefono,
+            token_qr: socio.token_qr,
+            fecha_vencimiento_anterior: fechaAnterior,
             fecha_vencimiento: socio.fecha_vencimiento,
+            dias_agregados: plan.dias_duracion,
             estado: socio.estado,
+            esta_vigente: true,
+            carnet_url: `${clientUrl}/socio/${socio.token_qr}`,
           },
           venta,
         },
@@ -346,6 +401,8 @@ const RecepcionController = {
 
       const venta = await Venta.create({
         gimnasio_id: gimnasioId,
+        socio_id: socio.id,
+        usuario_id: req.usuario_id || req.usuario?.id || null,
         corte_id: null,
         tipo: 'visita',
         concepto: `Visita Socio: ${socio.nombre}`,
@@ -386,6 +443,8 @@ const RecepcionController = {
 
       const venta = await Venta.create({
         gimnasio_id: gimnasioId,
+        socio_id: null,
+        usuario_id: req.usuario_id || req.usuario?.id || null,
         corte_id: null,
         tipo: 'visita',
         concepto,
@@ -451,6 +510,8 @@ const RecepcionController = {
       const venta = await Venta.create(
         {
           gimnasio_id: gimnasioId,
+          socio_id: null,
+          usuario_id: req.usuario_id || req.usuario?.id || null,
           corte_id: null,
           tipo: 'producto',
           concepto: `${cant}x ${producto.nombre}`,

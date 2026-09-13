@@ -84,6 +84,28 @@ Venta.belongsTo(CorteCaja, {
   as: 'corte',
 });
 
+// 3. Relaciones 1:N entre Socio y Venta (Trazabilidad financiera del socio)
+Socio.hasMany(Venta, {
+  foreignKey: 'socio_id',
+  as: 'ventas',
+  onDelete: 'SET NULL',
+});
+Venta.belongsTo(Socio, {
+  foreignKey: 'socio_id',
+  as: 'socio',
+});
+
+// 4. Relaciones 1:N entre Usuario (Operador/Recepcionista) y Venta
+Usuario.hasMany(Venta, {
+  foreignKey: 'usuario_id',
+  as: 'ventas_procesadas',
+  onDelete: 'SET NULL',
+});
+Venta.belongsTo(Usuario, {
+  foreignKey: 'usuario_id',
+  as: 'usuario',
+});
+
 // =============================================================================
 // EXPORTACIÓN DE SEQUELIZE Y MODELOS
 // =============================================================================

@@ -17,6 +17,22 @@ const Venta = sequelize.define(
         key: 'id',
       },
     },
+    socio_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'socios',
+        key: 'id',
+      },
+    },
+    usuario_id: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: 'usuarios',
+        key: 'id',
+      },
+    },
     corte_id: {
       type: DataTypes.UUID,
       allowNull: true,

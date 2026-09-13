@@ -48,6 +48,13 @@ const Socio = sequelize.define(
   },
   {
     tableName: 'socios',
+    indexes: [
+      {
+        unique: true,
+        fields: ['gimnasio_id', 'telefono'],
+        name: 'unique_socio_gym_telefono',
+      },
+    ],
   }
 );
 
