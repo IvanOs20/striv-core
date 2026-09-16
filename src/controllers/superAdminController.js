@@ -295,7 +295,6 @@ const SuperAdminController = {
             rol: nuevoAdmin.rol,
             cuenta_activa: nuevoAdmin.cuenta_activa,
           },
-          enlace_activacion: enlaceActivacion,
         },
       });
     } catch (error) {

@@ -135,7 +135,7 @@ const AuthController = {
       }
 
       // 5. Generar token JWT firmado
-      const secret = process.env.JWT_SECRET || 'super_secret_jwt_key_saas_gyms_2026';
+      const secret = process.env.JWT_SECRET;
       const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
 
       const payload = {

@@ -8,6 +8,12 @@ const PORT = process.env.PORT || 3000;
  * Función principal para arrancar el servidor e inicializar la base de datos con Sequelize.
  */
 async function iniciarServidor() {
+  // 0. Validar existencia y robustez de la clave secreta JWT
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim().length < 16) {
+    console.error('❌ ERROR FATAL: La variable de entorno JWT_SECRET no está configurada o es insegura.');
+    process.exit(1);
+  }
+
   // 1. Abrir el puerto inmediatamente en 0.0.0.0 para que el escáner de Render detecte el servicio
   const servidor = app.listen(PORT, '0.0.0.0', () => {
     console.log(`🚀 Servidor ejecutándose en el puerto ${PORT}`);

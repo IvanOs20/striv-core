@@ -16,7 +16,7 @@ async function authSuperAdmin(req, res, next) {
     }
 
     const token = authHeader.split(' ')[1];
-    const secret = process.env.JWT_SECRET || 'super_secret_jwt_key_saas_gyms_2026';
+    const secret = process.env.JWT_SECRET;
 
     let decoded;
     try {

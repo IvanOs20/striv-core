@@ -638,7 +638,6 @@ const AdminController = {
           email: nuevoRecepcionista.email,
           rol: nuevoRecepcionista.rol,
           cuenta_activa: nuevoRecepcionista.cuenta_activa,
-          enlace_activacion: enlaceActivacion,
         },
       });
     } catch (error) {
