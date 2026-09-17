@@ -7,6 +7,10 @@ const errorHandler = require('./middlewares/errorHandler');
 
 const app = express();
 
+// Habilitar confianza en el balanceador de carga / proxy inverso de Render (1 salto)
+// Permite extraer la IP real del cliente desde X-Forwarded-For y detectar HTTPS (req.secure = true)
+app.set('trust proxy', 1);
+
 // 1. Blindaje de Cabeceras de Seguridad HTTP con Helmet
 app.use(
   helmet({

@@ -9,9 +9,10 @@ const socioPublicoController = require('../controllers/socioPublicoController');
  */
 const carnetLimiter = rateLimit({
   windowMs: 5 * 60 * 1000, // 5 minutos
-  max: 60, // Límite de 60 consultas por IP
+  limit: 60, // Límite de 60 consultas por IP
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { trustProxy: true },
   message: {
     ok: false,
     error: 'Límite de consultas excedido. Por favor, intenta de nuevo en unos minutos.',

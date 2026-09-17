@@ -9,6 +9,7 @@ const limiterGeneral = rateLimit({
   limit: 300, // Máximo de peticiones por IP
   standardHeaders: true, // Devuelve información de rate limit en cabeceras `RateLimit-*`
   legacyHeaders: false, // Deshabilita cabeceras `X-RateLimit-*`
+  validate: { trustProxy: true },
   handler: (req, res) => {
     return res.status(429).json({
       ok: false,
@@ -26,6 +27,7 @@ const limiterAuth = rateLimit({
   limit: 10, // Máximo de 10 intentos
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { trustProxy: true },
   handler: (req, res) => {
     return res.status(429).json({
       ok: false,
