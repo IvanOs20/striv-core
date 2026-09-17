@@ -13,6 +13,7 @@ router.get('/dashboard', superAdminController.obtenerDashboard);
 router.get('/gimnasios', superAdminController.listarGimnasios);
 router.get('/gimnasios/:id', superAdminController.obtenerDetalleGimnasio);
 router.post('/gimnasios', superAdminController.crearGimnasio);
+router.put('/gimnasios/:id', superAdminController.actualizarGimnasio);
 router.patch('/gimnasios/:id/estado', superAdminController.cambiarEstadoGimnasio);
 router.post('/gimnasios/:id/renovar', superAdminController.renovarSuscripcionGimnasio);
 

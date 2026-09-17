@@ -5,6 +5,20 @@ const { Op } = require('sequelize');
 const { Usuario, Gimnasio } = require('../models');
 const { resend, enviarCorreoRecuperacion } = require('../config/mailer');
 
+const isProd = process.env.NODE_ENV === 'production';
+
+/**
+ * Configuración estandarizada para cookie segura de Refresh Token
+ */
+const getCookieOptions = () => ({
+  httpOnly: true,
+  secure: isProd, // true en HTTPS/Producción (Render)
+  sameSite: isProd ? 'lax' : 'lax',
+  domain: isProd ? '.striv.site' : undefined, // Permite compartir cookie first-party con striv.site
+  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 días
+  path: '/',
+});
+
 const AuthController = {
   /**
    * Activación de cuenta mediante enlace con token criptográfico seguro.
@@ -65,7 +79,9 @@ const AuthController = {
   },
 
   /**
-   * Inicio de sesión centralizado por roles ('superadmin', 'admin', 'recepcion').
+   * Inicio de sesión centralizado con Arquitectura de Token Dividido:
+   * - Access Token en payload JSON (15 minutos)
+   * - Refresh Token en cookie HttpOnly (7 días)
    * POST /api/auth/login
    */
   async login(req, res) {
@@ -134,9 +150,12 @@ const AuthController = {
         }
       }
 
-      // 5. Generar token JWT firmado
+      // 5. Generar Access Token (15 minutos) y Refresh Token (7 días)
       const secret = process.env.JWT_SECRET;
-      const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
+      const refreshSecret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
+
+      const accessTokenExpiresIn = process.env.JWT_ACCESS_EXPIRES_IN || '15m';
+      const refreshTokenExpiresIn = process.env.JWT_REFRESH_EXPIRES_IN || '7d';
 
       const payload = {
         id: usuario.id,
@@ -146,12 +165,23 @@ const AuthController = {
         gimnasio_id: usuario.gimnasio_id,
       };
 
-      const token = jwt.sign(payload, secret, { expiresIn });
+      const accessToken = jwt.sign(payload, secret, { expiresIn: accessTokenExpiresIn });
+
+      const refreshPayload = {
+        id: usuario.id,
+        rol: usuario.rol,
+      };
+
+      const refreshToken = jwt.sign(refreshPayload, refreshSecret, { expiresIn: refreshTokenExpiresIn });
+
+      // Inyectar Refresh Token en Cookie HttpOnly
+      res.cookie('refreshToken', refreshToken, getCookieOptions());
 
       return res.status(200).json({
         ok: true,
         mensaje: 'Inicio de sesión exitoso.',
-        token,
+        accessToken,
+        token: accessToken, // Alias retrocompatible para frontend existente
         usuario: {
           id: usuario.id,
           nombre: usuario.nombre,
@@ -339,6 +369,132 @@ const AuthController = {
       });
     }
   },
+
+  /**
+   * Refresco silencioso de sesión mediante cookie HttpOnly.
+   * POST /api/auth/refresh
+   */
+  async refreshToken(req, res) {
+    try {
+      const tokenCookie = req.cookies?.refreshToken;
+
+      if (!tokenCookie) {
+        return res.status(401).json({
+          ok: false,
+          error: 'Token de refresco ausente',
+        });
+      }
+
+      const refreshSecret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
+
+      let decoded;
+      try {
+        decoded = jwt.verify(tokenCookie, refreshSecret);
+      } catch (err) {
+        res.clearCookie('refreshToken', getCookieOptions());
+        return res.status(403).json({
+          ok: false,
+          error: 'Token de refresco inválido o expirado',
+        });
+      }
+
+      // Validar usuario en base de datos junto con su gimnasio
+      const usuario = await Usuario.findByPk(decoded.id, {
+        include: [{ model: Gimnasio, as: 'gimnasio' }],
+      });
+
+      if (!usuario || !usuario.cuenta_activa) {
+        res.clearCookie('refreshToken', getCookieOptions());
+        return res.status(403).json({
+          ok: false,
+          error: 'Usuario inactivo o no encontrado.',
+        });
+      }
+
+      // Validación SaaS para usuarios asociados a un gimnasio (admin y recepcion)
+      if (usuario.rol !== 'superadmin') {
+        const gimnasio = usuario.gimnasio;
+        if (!gimnasio || gimnasio.estado_saas !== 'activo') {
+          res.clearCookie('refreshToken', getCookieOptions());
+          return res.status(403).json({
+            ok: false,
+            error: 'El servicio SaaS del gimnasio se encuentra suspendido.',
+            bloqueado_por_saas: true,
+          });
+        }
+
+        if (gimnasio.fecha_corte) {
+          const hoy = new Date().toISOString().split('T')[0];
+          if (gimnasio.fecha_corte < hoy) {
+            res.clearCookie('refreshToken', getCookieOptions());
+            return res.status(403).json({
+              ok: false,
+              error: `La suscripción del gimnasio venció el ${gimnasio.fecha_corte}.`,
+              bloqueado_por_saas: true,
+              fecha_corte: gimnasio.fecha_corte,
+            });
+          }
+        }
+      }
+
+      // Generar nuevo Access Token de 15 minutos
+      const secret = process.env.JWT_SECRET;
+      const expiresIn = process.env.JWT_ACCESS_EXPIRES_IN || '15m';
+
+      const payload = {
+        id: usuario.id,
+        nombre: usuario.nombre,
+        email: usuario.email,
+        rol: usuario.rol,
+        gimnasio_id: usuario.gimnasio_id,
+      };
+
+      const nuevoAccessToken = jwt.sign(payload, secret, { expiresIn });
+
+      return res.status(200).json({
+        ok: true,
+        accessToken: nuevoAccessToken,
+        token: nuevoAccessToken, // Alias retrocompatible
+        usuario: {
+          id: usuario.id,
+          nombre: usuario.nombre,
+          email: usuario.email,
+          rol: usuario.rol,
+          gimnasio_id: usuario.gimnasio_id,
+          gimnasio_nombre: usuario.gimnasio ? usuario.gimnasio.nombre : null,
+        },
+      });
+    } catch (error) {
+      console.error('Error en AuthController.refreshToken:', error);
+      return res.status(500).json({
+        ok: false,
+        error: 'Error interno al procesar el refresco de sesión.',
+      });
+    }
+  },
+
+  /**
+   * Cierre de sesión y destrucción de cookie HttpOnly.
+   * POST /api/auth/logout
+   */
+  async logout(req, res) {
+    try {
+      res.clearCookie('refreshToken', getCookieOptions());
+      return res.status(200).json({
+        ok: true,
+        mensaje: 'Sesión cerrada exitosamente',
+      });
+    } catch (error) {
+      console.error('Error en AuthController.logout:', error);
+      return res.status(500).json({
+        ok: false,
+        error: 'Error interno al cerrar sesión.',
+      });
+    }
+  },
 };
+
+// Aliases para compatibilidad
+AuthController.refresh = AuthController.refreshToken;
 
 module.exports = AuthController;

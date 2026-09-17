@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
 const { limiterGeneral, limiterAuth } = require('./middlewares/rateLimiter');
 const errorHandler = require('./middlewares/errorHandler');
 
@@ -46,9 +47,10 @@ const corsOptions = {
 
 app.use(cors(corsOptions));
 
-// 3. Límites en los Parsers de Petición (Mitigación de DoS por Payloads Masivos)
+// 3. Límites en los Parsers de Petición y Cookies
 app.use(express.json({ limit: '50kb' }));
 app.use(express.urlencoded({ extended: true, limit: '50kb' }));
+app.use(cookieParser());
 
 // 4. Limitadores de Tasa de Tráfico (Rate Limiting)
 app.use('/api', limiterGeneral);

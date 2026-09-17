@@ -307,6 +307,104 @@ const SuperAdminController = {
     }
   },
 
+  /**
+   * Actualiza los datos generales de un gimnasio y su administrador titular (Transacción atómica).
+   * PUT /api/superadmin/gimnasios/:id
+   */
+  async actualizarGimnasio(req, res) {
+    const t = await sequelize.transaction();
+    try {
+      const { id } = req.params;
+      const { nombre, nombre_gimnasio, telefono, nombre_admin, email_admin, email } = req.body;
+
+      // 1. Validar existencia del gimnasio
+      const gimnasio = await Gimnasio.findByPk(id, { transaction: t });
+      if (!gimnasio) {
+        await t.rollback();
+        return res.status(404).json({ ok: false, error: 'Gimnasio no encontrado.' });
+      }
+
+      // 2. Actualizar campos del Gimnasio
+      const nombreFinal = (nombre || nombre_gimnasio || gimnasio.nombre)?.trim();
+      await gimnasio.update(
+        {
+          nombre: nombreFinal,
+          telefono: telefono !== undefined ? (telefono ? String(telefono).trim() : null) : gimnasio.telefono,
+        },
+        { transaction: t }
+      );
+
+      // 3. Localizar al usuario Administrador titular del gimnasio
+      let admin = await Usuario.findOne({
+        where: { gimnasio_id: id, rol: 'admin' },
+        transaction: t,
+      });
+
+      if (admin) {
+        const inputEmail = email_admin || email;
+        const emailFinal = inputEmail ? inputEmail.trim().toLowerCase() : admin.email;
+        const nombreAdminFinal = nombre_admin ? nombre_admin.trim() : admin.nombre;
+
+        // 4. Validar colisión de correo si cambió
+        if (emailFinal && emailFinal !== admin.email) {
+          const correoExistente = await Usuario.findOne({
+            where: {
+              email: emailFinal,
+              id: { [Op.ne]: admin.id },
+            },
+            transaction: t,
+          });
+
+          if (correoExistente) {
+            await t.rollback();
+            return res.status(400).json({
+              ok: false,
+              error: 'El correo electrónico ya está registrado por otro usuario en la plataforma.',
+            });
+          }
+        }
+
+        await admin.update(
+          {
+            nombre: nombreAdminFinal,
+            email: emailFinal,
+          },
+          { transaction: t }
+        );
+      }
+
+      // 5. Confirmar transacción
+      await t.commit();
+
+      return res.status(200).json({
+        ok: true,
+        mensaje: 'Gimnasio y datos del administrador actualizados correctamente.',
+        data: {
+          gimnasio: {
+            id: gimnasio.id,
+            nombre: gimnasio.nombre,
+            telefono: gimnasio.telefono,
+            estado_saas: gimnasio.estado_saas,
+          },
+          administrador: admin
+            ? {
+                id: admin.id,
+                nombre: admin.nombre,
+                email: admin.email,
+              }
+            : null,
+        },
+      });
+    } catch (error) {
+      await t.rollback();
+      console.error('Error al actualizar gimnasio (SuperAdmin):', error);
+      return res.status(500).json({
+        ok: false,
+        error: 'Error interno al actualizar los datos del gimnasio.',
+      });
+    }
+  },
+
   // ===========================================================================
   // 4. BLOQUEO INMEDIATO Y RENOVACIÓN RÁPIDA DE SUSCRIPCIÓN
   // ===========================================================================
