@@ -26,6 +26,7 @@ const defaultOrigins = [
   'https://striv.site',
   'https://www.striv.site',
   'https://striv-app.vercel.app',
+  'https://api.striv.site'
 ];
 
 const allowedOrigins = Array.from(new Set([...defaultOrigins, ...frontendUrls]));
